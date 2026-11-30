@@ -24,8 +24,10 @@ public class ClaimController {
 
     // Register a new claim
     @PostMapping
-    public ResponseEntity<ClaimResponse> createClaim(@Valid @RequestBody CreateClaimRequest claimRequest) {
-        ClaimResponse claimResponse = claimService.createClaim(claimRequest);
+    public ResponseEntity<ClaimResponse> createClaim(
+            @Valid @RequestBody CreateClaimRequest claimRequest,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        ClaimResponse claimResponse = claimService.createClaim(claimRequest, idempotencyKey);
         return ResponseEntity.status(HttpStatus.CREATED).body(claimResponse);
     }
 

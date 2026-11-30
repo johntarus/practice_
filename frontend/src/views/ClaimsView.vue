@@ -1,10 +1,17 @@
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { Search, RefreshCw } from 'lucide-vue-next'
 import { getAllClaims, updateClaimStatus } from '../services/claimService'
+import { getLocalClaims, lastSyncedAt } from '../services/syncService'
+
+const route = useRoute()
+const savedOffline = ref(route.query.savedOffline === '1')
 
 const claims = ref([])
+const localClaims = ref([]) // claims waiting in the offline outbox
+const showingCached = ref(false) // true when the service worker served the list from cache
 const loading = ref(false)
 const error = ref('')
 const searchQuery = ref('')
@@ -19,8 +26,14 @@ const statuses = [
   'SETTLED',
 ]
 
+// Local (unsynced) claims first, then server claims
+const allClaims = computed(() => [
+  ...localClaims.value.map(c => ({ ...c, id: `local-${c.id}`, isLocal: true })),
+  ...claims.value,
+])
+
 const filteredClaims = computed(() => {
-  return claims.value.filter(claim => {
+  return allClaims.value.filter(claim => {
     const query = searchQuery.value.toLowerCase()
 
     const matchesSearch =
@@ -39,11 +52,18 @@ const fetchClaims = async () => {
   loading.value = true
   error.value = ''
 
+  // Local claims load even when offline
+  localClaims.value = await getLocalClaims()
+
   try {
     claims.value = await getAllClaims()
+    // Succeeded while offline = the service worker answered from its cache
+    showingCached.value = !navigator.onLine
   } catch (err) {
     console.error(err)
-    error.value = 'Failed to load claims.'
+    error.value = navigator.onLine
+        ? 'Failed to load claims.'
+        : 'You are offline. Showing claims saved on this device only.'
   } finally {
     loading.value = false
   }
@@ -99,12 +119,24 @@ const statusClasses = status => {
     APPROVED: 'bg-green-100 text-green-700',
     REJECTED: 'bg-red-100 text-red-700',
     SETTLED: 'bg-emerald-100 text-emerald-700',
+    PENDING_SYNC: 'bg-orange-100 text-orange-700',
+    FAILED: 'bg-red-100 text-red-700',
   }
 
   return classes[status] || 'bg-slate-100 text-slate-700'
 }
 
-onMounted(fetchClaims)
+onMounted(() => {
+  fetchClaims()
+  window.addEventListener('online', fetchClaims) // swap cached list for fresh data
+})
+
+onUnmounted(() => {
+  window.removeEventListener('online', fetchClaims)
+})
+
+// Reload once the background sync has pushed claims to the server
+watch(lastSyncedAt, fetchClaims)
 </script>
 
 <template>
@@ -127,6 +159,23 @@ onMounted(fetchClaims)
       >
         + Create Claim
       </RouterLink>
+    </div>
+
+    <!-- Saved offline notice -->
+    <div
+        v-if="savedOffline"
+        class="bg-amber-50 text-amber-800 p-3 rounded-lg text-sm flex justify-between"
+    >
+      Claim saved on this device. It will sync automatically when you're back online.
+      <button @click="savedOffline = false" class="underline ml-2">Dismiss</button>
+    </div>
+
+    <!-- Cached data notice -->
+    <div
+        v-if="showingCached"
+        class="bg-slate-100 text-slate-600 p-3 rounded-lg text-sm"
+    >
+      You are offline. Showing the last loaded claims; status changes are disabled until you reconnect.
     </div>
 
     <!-- Error message -->
@@ -239,9 +288,18 @@ onMounted(fetchClaims)
                     {{ claim.status.replace('_', ' ') }}
                   </span>
 
+                <span
+                    v-if="claim.isLocal && claim.error"
+                    class="text-xs text-red-600"
+                    :title="claim.error"
+                >
+                  {{ claim.error }}
+                </span>
+
                 <select
+                    v-if="!claim.isLocal"
                     :value="claim.status"
-                    :disabled="updatingClaimId === claim.id"
+                    :disabled="updatingClaimId === claim.id || showingCached"
                     @change="handleStatusChange(claim, $event)"
                     class="border rounded-md px-2 py-1 text-xs bg-white disabled:opacity-50"
                 >
@@ -262,7 +320,7 @@ onMounted(fetchClaims)
       </div>
 
       <div class="border-t px-5 py-4 text-sm text-slate-500">
-        Showing {{ filteredClaims.length }} of {{ claims.length }} claims
+        Showing {{ filteredClaims.length }} of {{ allClaims.length }} claims
       </div>
     </div>
   </div>

@@ -5,9 +5,11 @@ import {
   FileText,
   PlusCircle,
   Settings,
-  ShieldCheck
+  ShieldCheck,
+  RefreshCw
 } from 'lucide-vue-next'
 import { ref, onMounted, onUnmounted } from 'vue'
+import { pendingCount, isSyncing, syncClaims } from './services/syncService'
 
 const isOnline = ref(navigator.onLine)
 
@@ -75,16 +77,28 @@ onUnmounted(() => {
           v-if="!isOnline"
           class="bg-amber-100 text-amber-800 px-6 py-3 text-sm"
       >
-        You are offline. Some features may be unavailable until your
-        internet connection is restored.
+        You are offline. New claims will be saved on this device and
+        synced automatically when your connection is restored.
       </div>
-      <header class="bg-white border-b border-slate-200 px-6 py-4">
-        <h2 class="text-lg font-semibold text-slate-800">
-          Claims Management
-        </h2>
-        <p class="text-sm text-slate-500">
-          Manage and track insurance claims
-        </p>
+      <header class="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-semibold text-slate-800">
+            Claims Management
+          </h2>
+          <p class="text-sm text-slate-500">
+            Manage and track insurance claims
+          </p>
+        </div>
+
+        <button
+            v-if="pendingCount > 0"
+            @click="syncClaims"
+            :disabled="isSyncing || !isOnline"
+            class="flex items-center gap-2 bg-amber-100 text-amber-800 px-3 py-2 rounded-lg text-sm font-medium disabled:opacity-60"
+        >
+          <RefreshCw :size="16" :class="{ 'animate-spin': isSyncing }" />
+          {{ pendingCount }} pending · {{ isSyncing ? 'Syncing…' : 'Sync now' }}
+        </button>
       </header>
 
       <section class="p-6">

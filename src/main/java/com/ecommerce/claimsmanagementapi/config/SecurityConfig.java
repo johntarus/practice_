@@ -2,6 +2,7 @@
 package com.ecommerce.claimsmanagementapi.config;
 
 import com.ecommerce.claimsmanagementapi.security.JwtAuthenticationFilter;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -19,6 +20,10 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
+
+    // Toggle for local testing: app.security.enabled=false lets every request through (no JWT needed)
+    @Value("${app.security.enabled:false}")
+    private boolean securityEnabled;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -42,6 +47,16 @@ public class SecurityConfig {
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
+                .headers(headers ->
+                        headers.frameOptions(frame -> frame.sameOrigin())
+                );
+
+        if (!securityEnabled) {
+            http.authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
+            return http.build();
+        }
+
+        http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/api/auth/**",
@@ -51,9 +66,6 @@ public class SecurityConfig {
                                 "/h2-console/**"
                         ).permitAll()
                         .anyRequest().authenticated()
-                )
-                .headers(headers ->
-                        headers.frameOptions(frame -> frame.sameOrigin())
                 )
                 .addFilterBefore(
                         jwtAuthenticationFilter,

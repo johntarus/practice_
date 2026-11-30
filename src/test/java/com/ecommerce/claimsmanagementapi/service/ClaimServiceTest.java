@@ -70,6 +70,29 @@ class ClaimServiceTest {
     }
 
     @Test
+    void shouldReturnExistingClaimWhenIdempotencyKeyIsReused() {
+        CreateClaimRequest request = new CreateClaimRequest(
+                "John Doe",
+                "POL-12345",
+                "Vehicle accident",
+                new BigDecimal("50000.00")
+        );
+        Claim existing = new Claim(
+                "John Doe", "POL-12345", "Vehicle accident",
+                new BigDecimal("50000.00"), "key-123"
+        );
+
+        when(claimRepository.findByIdempotencyKey("key-123"))
+                .thenReturn(Optional.of(existing));
+
+        ClaimResponse response = claimService.createClaim(request, "key-123");
+
+        assertEquals("POL-12345", response.policyNumber());
+        // Retry must not insert a second claim
+        verify(claimRepository, never()).save(any(Claim.class));
+    }
+
+    @Test
     void shouldReturnAllClaims() {
         Claim claim1 = new Claim(
                 "John Doe",

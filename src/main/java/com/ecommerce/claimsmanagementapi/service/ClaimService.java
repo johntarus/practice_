@@ -21,11 +21,28 @@ public class ClaimService {
 
 //    Register a new claim
     public ClaimResponse createClaim(CreateClaimRequest claimRequest) {
+        return createClaim(claimRequest, null);
+    }
+
+    // Register a new claim idempotently: a retry with the same key returns the original claim
+    public ClaimResponse createClaim(CreateClaimRequest claimRequest, String idempotencyKey) {
+        if (idempotencyKey != null && idempotencyKey.isBlank()) {
+            idempotencyKey = null; // treat empty header as "no key"
+        }
+
+        if (idempotencyKey != null) {
+            var existing = claimRepository.findByIdempotencyKey(idempotencyKey);
+            if (existing.isPresent()) {
+                return mapToResponse(existing.get());
+            }
+        }
+
         Claim claim = new Claim(
                 claimRequest.customerName(),
                 claimRequest.policyNumber(),
                 claimRequest.incidentDescription(),
-                claimRequest.claimAmount()
+                claimRequest.claimAmount(),
+                idempotencyKey
         );
 
         Claim createdClaim = claimRepository.save(claim);

@@ -38,6 +38,10 @@ public class Claim {
 
     private LocalDateTime updatedAt;
 
+    // Client-generated key so retried offline submissions don't create duplicates
+    @Column(unique = true, updatable = false)
+    private String idempotencyKey;
+
     protected Claim() {}
 
     public Claim(String customerName, String policyNumber, String incidentDescription, BigDecimal claimAmount) {
@@ -48,6 +52,11 @@ public class Claim {
         this.status = ClaimStatus.SUBMITTED;
         this.createdAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
+    }
+
+    public Claim(String customerName, String policyNumber, String incidentDescription, BigDecimal claimAmount, String idempotencyKey) {
+        this(customerName, policyNumber, incidentDescription, claimAmount);
+        this.idempotencyKey = idempotencyKey;
     }
 
     @PreUpdate

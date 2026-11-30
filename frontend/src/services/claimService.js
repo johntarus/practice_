@@ -1,8 +1,9 @@
 
 import axios from 'axios'
 
-const apiClient = axios.create({
+export const apiClient = axios.create({
     baseURL: 'http://localhost:8080/api',
+    timeout: 10000,
     headers: {
         'Content-Type': 'application/json',
     },
@@ -18,8 +19,10 @@ export const getClaimById = async (id) => {
     return response.data
 }
 
-export const createClaim = async (claimData) => {
-    const response = await apiClient.post('/claims', claimData)
+export const createClaim = async (claimData, idempotencyKey) => {
+    const response = await apiClient.post('/claims', claimData, {
+        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
+    })
     return response.data
 }
 

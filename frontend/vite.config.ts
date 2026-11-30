@@ -32,6 +32,25 @@ export default defineConfig({
 
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+
+        // Cache claim reads so the list still shows when offline.
+        // NetworkFirst: try the API; on failure (or after 5s) serve the last cached response.
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/api/claims'),
+            handler: 'NetworkFirst',
+            method: 'GET',
+            options: {
+              cacheName: 'claims-api',
+              networkTimeoutSeconds: 5,
+              expiration: {
+                maxEntries: 50,
+                maxAgeSeconds: 60 * 60 * 24, // 1 day: don't keep customer data around longer
+              },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
       },
     }),
   ],

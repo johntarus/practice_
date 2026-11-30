@@ -3,6 +3,7 @@
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { createClaim } from '../services/claimService'
+import { saveClaimOffline } from '../services/syncService'
 
 const router = useRouter()
 
@@ -55,17 +56,34 @@ const handleSubmit = async () => {
 
   loading.value = true
 
-  try {
-    await createClaim({
-      customerName: form.customerName.trim(),
-      policyNumber: form.policyNumber.trim(),
-      incidentDescription: form.incidentDescription.trim(),
-      claimAmount: Number(form.claimAmount),
-    })
+  const claimData = {
+    customerName: form.customerName.trim(),
+    policyNumber: form.policyNumber.trim(),
+    incidentDescription: form.incidentDescription.trim(),
+    claimAmount: Number(form.claimAmount),
+  }
+  // One key per submission, reused if we fall back to offline, so the server never stores it twice
+  const idempotencyKey = crypto.randomUUID()
 
+  try {
+    // navigator.onLine can say "online" with no internet, so we also fall back on network errors below
+    if (!navigator.onLine) {
+      await saveClaimOffline(claimData, idempotencyKey)
+      await router.push({ path: '/claims', query: { savedOffline: '1' } })
+      return
+    }
+
+    await createClaim(claimData, idempotencyKey)
     await router.push('/claims')
   } catch (err) {
     console.error('Failed to create claim:', err)
+
+    if (!err.response) {
+      // No response = network problem: queue it instead of losing the user's input
+      await saveClaimOffline(claimData, idempotencyKey)
+      await router.push({ path: '/claims', query: { savedOffline: '1' } })
+      return
+    }
 
     error.value =
         err.response?.data?.message ||
